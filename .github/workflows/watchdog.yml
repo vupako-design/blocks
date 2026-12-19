@@ -1,0 +1,25 @@
+name: Сторож
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+permissions:
+  actions: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          R="$GITHUB_REPOSITORY"
+          # данным больше 25 минут и обновление сейчас не идёт — обновляем напрямую, мимо таймера
+          ok=$(gh run list -R "$R" -w update.yml -s success -L 1 --json createdAt -q '.[0].createdAt')
+          busy=$(gh run list -R "$R" -w update.yml -L 5 --json status -q 'map(select(.status!="completed"))|length')
+          [ $(( $(date +%s) - $(date -d "${ok:-@0}" +%s) )) -gt 1500 ] && [ "$busy" = 0 ] && gh workflow run update.yml -R "$R" --ref main
+          # таймер не запущен — запускаем
+          tick=$(gh run list -R "$R" -w ticker.yml -L 5 --json status -q 'map(select(.status!="completed"))|length')
+          [ "$tick" = 0 ] && gh workflow run ticker.yml -R "$R" --ref main
+          exit 0
